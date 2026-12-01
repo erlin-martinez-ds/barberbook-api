@@ -176,6 +176,7 @@ const listMyBookings = async (req, res, next) => {
   }
 };
 
+
 const getBookingById = async (req, res, next) => {
   try {
     const mongoose = require("mongoose");
@@ -197,7 +198,15 @@ const getBookingById = async (req, res, next) => {
     const booking = await Booking.findOne({
       _id: id,
       ...ownershipFilter,
-    });
+    })
+      .populate("service", "name price duration")
+      .populate({
+        path: "barber",
+        populate: {
+          path: "user",
+          select: "name",
+        },
+      });
 
     if (!booking) {
       return res.status(404).json({
@@ -215,6 +224,7 @@ const getBookingById = async (req, res, next) => {
     return next(error);
   }
 };
+
 
 const confirmBooking = async (req, res, next) => {
   try {
