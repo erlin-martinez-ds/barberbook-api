@@ -10,7 +10,11 @@ const cors = require("cors");
 const app = express();
 app.use(
   cors({
-    origin: ["http://localhost:5173", "http://localhost:3000"],
+    origin: [
+  "http://localhost:5173",
+  "http://localhost:3000",
+  "https://barberbook-frontend-wu4d.onrender.com",
+],
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),

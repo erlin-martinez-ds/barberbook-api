@@ -31,6 +31,13 @@ const mockUserRole = (role, userId) => {
   });
 };
 
+const mockBookingQuery = (result) => {
+  return {
+    populate: jest.fn().mockReturnThis(),
+    then: (resolve, reject) =>
+      Promise.resolve(result).then(resolve, reject),
+  };
+};
 describe("GET /api/bookings/:id", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -62,7 +69,7 @@ describe("GET /api/bookings/:id", () => {
     };
 
     mockUserRole("USER", clientId);
-    Booking.findOne.mockResolvedValue(booking);
+    Booking.findOne.mockReturnValue(mockBookingQuery(booking));
 
     const response = await request(app)
       .get(`/api/bookings/${bookingId}`)
@@ -80,7 +87,7 @@ describe("GET /api/bookings/:id", () => {
 
   test("debe devolver 404 si la reserva no pertenece al cliente", async () => {
     mockUserRole("USER", clientId);
-    Booking.findOne.mockResolvedValue(null);
+    Booking.findOne.mockReturnValue(mockBookingQuery(null));
 
     const response = await request(app)
       .get(`/api/bookings/${bookingId}`)
@@ -104,7 +111,7 @@ describe("GET /api/bookings/:id", () => {
     };
 
     mockUserRole("BARBER", barberId);
-    Booking.findOne.mockResolvedValue(booking);
+    Booking.findOne.mockReturnValue(mockBookingQuery(booking));
 
     const response = await request(app)
       .get(`/api/bookings/${bookingId}`)
@@ -121,7 +128,7 @@ describe("GET /api/bookings/:id", () => {
 
   test("debe devolver 404 si la reserva no está asignada al barbero", async () => {
     mockUserRole("BARBER", barberId);
-    Booking.findOne.mockResolvedValue(null);
+    Booking.findOne.mockReturnValue(mockBookingQuery(null));
 
     const response = await request(app)
       .get(`/api/bookings/${bookingId}`)
