@@ -39,7 +39,7 @@ const bookingSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"],
+      enum: ["PENDING", "CONFIRMED", "REJECTED", "COMPLETED", "CANCELLED"],
       default: "PENDING",
     },
     rejectionReason: {

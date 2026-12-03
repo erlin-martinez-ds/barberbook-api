@@ -1,3 +1,4 @@
+
 process.env.JWT_SECRET = "clave-de-prueba-segura-para-jwt";
 
 const request = require("supertest");
@@ -6,23 +7,27 @@ const mongoose = require("mongoose");
 
 const Booking = require("../src/models/booking.model");
 const User = require("../src/models/user.model");
+const Barber = require("../src/models/barber.model");
 const app = require("../src/app");
 
 jest.mock("../src/models/booking.model");
 jest.mock("../src/models/user.model");
+jest.mock("../src/models/barber.model");
 
 const JWT_SECRET = "clave-de-prueba-segura-para-jwt";
-const barberId = new mongoose.Types.ObjectId().toString();
+
+const barberUserId = new mongoose.Types.ObjectId().toString();
+const barberProfileId = new mongoose.Types.ObjectId().toString();
 const clientId = new mongoose.Types.ObjectId().toString();
 const bookingId = new mongoose.Types.ObjectId().toString();
 
-const createToken = (role = "BARBER", userId = barberId) =>
+const createToken = (role = "BARBER", userId = barberUserId) =>
   jwt.sign({ role }, JWT_SECRET, {
     subject: userId,
     expiresIn: "1h",
   });
 
-const mockUserRole = (role = "BARBER", userId = barberId) => {
+const mockUserRole = (role = "BARBER", userId = barberUserId) => {
   User.findById.mockReturnValue({
     select: jest.fn().mockResolvedValue({
       _id: userId,
@@ -31,10 +36,17 @@ const mockUserRole = (role = "BARBER", userId = barberId) => {
   });
 };
 
+const mockBarberProfile = () => {
+  Barber.findOne.mockResolvedValue({
+    _id: barberProfileId,
+    user: barberUserId,
+  });
+};
+
 const createPendingBooking = () => ({
   _id: bookingId,
   client: clientId,
-  barber: barberId,
+  barber: barberProfileId,
   service: new mongoose.Types.ObjectId(),
   date: "2026-11-10",
   startTime: "10:00",
@@ -63,11 +75,13 @@ describe("PATCH /api/bookings/:id/confirm", () => {
       .set("Authorization", `Bearer ${createToken("USER", clientId)}`);
 
     expect(response.status).toBe(403);
+    expect(Barber.findOne).not.toHaveBeenCalled();
     expect(Booking.findOne).not.toHaveBeenCalled();
   });
 
   test("debe rechazar un identificador inválido", async () => {
     mockUserRole();
+    mockBarberProfile();
 
     const response = await request(app)
       .patch("/api/bookings/identificador-invalido/confirm")
@@ -77,8 +91,21 @@ describe("PATCH /api/bookings/:id/confirm", () => {
     expect(Booking.findOne).not.toHaveBeenCalled();
   });
 
+  test("debe devolver 404 si el usuario no tiene perfil de barbero", async () => {
+    mockUserRole();
+    Barber.findOne.mockResolvedValue(null);
+
+    const response = await request(app)
+      .patch(`/api/bookings/${bookingId}/confirm`)
+      .set("Authorization", `Bearer ${createToken()}`);
+
+    expect(response.status).toBe(404);
+    expect(Booking.findOne).not.toHaveBeenCalled();
+  });
+
   test("debe devolver 404 si la reserva no está asignada al barbero", async () => {
     mockUserRole();
+    mockBarberProfile();
     Booking.findOne.mockResolvedValue(null);
 
     const response = await request(app)
@@ -86,10 +113,22 @@ describe("PATCH /api/bookings/:id/confirm", () => {
       .set("Authorization", `Bearer ${createToken()}`);
 
     expect(response.status).toBe(404);
+
+    expect(Barber.findOne).toHaveBeenCalledWith({
+      user: barberUserId,
+    });
+
+    expect(Booking.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: bookingId,
+        barber: barberProfileId,
+      }),
+    );
   });
 
   test("debe rechazar una reserva que no está pendiente", async () => {
     mockUserRole();
+    mockBarberProfile();
 
     Booking.findOne.mockResolvedValue({
       ...createPendingBooking(),
@@ -106,8 +145,7 @@ describe("PATCH /api/bookings/:id/confirm", () => {
 
   test("debe rechazar la confirmación si existe un conflicto de horario", async () => {
     mockUserRole();
-    Booking.findOne.mockResolvedValue(createPendingBooking());
-    Booking.findOneAndUpdate.mockClear();
+    mockBarberProfile();
 
     Booking.findOne
       .mockImplementationOnce(async () => createPendingBooking())
@@ -125,6 +163,7 @@ describe("PATCH /api/bookings/:id/confirm", () => {
 
   test("debe confirmar la reserva cuando está pendiente y disponible", async () => {
     mockUserRole();
+    mockBarberProfile();
 
     const pendingBooking = createPendingBooking();
     const confirmedBooking = {
@@ -146,10 +185,14 @@ describe("PATCH /api/bookings/:id/confirm", () => {
     expect(response.body.success).toBe(true);
     expect(response.body.booking.status).toBe("CONFIRMED");
 
+    expect(Barber.findOne).toHaveBeenCalledWith({
+      user: barberUserId,
+    });
+
     expect(Booking.findOneAndUpdate).toHaveBeenCalledWith(
       {
         _id: bookingId,
-        barber: barberId,
+        barber: barberProfileId,
         status: "PENDING",
       },
       {

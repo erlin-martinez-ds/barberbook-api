@@ -1,3 +1,4 @@
+
 process.env.JWT_SECRET = "clave-de-prueba-segura-para-jwt";
 
 const request = require("supertest");
@@ -6,14 +7,18 @@ const mongoose = require("mongoose");
 
 const Booking = require("../src/models/booking.model");
 const User = require("../src/models/user.model");
+const Barber = require("../src/models/barber.model");
 const app = require("../src/app");
 
 jest.mock("../src/models/booking.model");
 jest.mock("../src/models/user.model");
+jest.mock("../src/models/barber.model");
 
 const JWT_SECRET = "clave-de-prueba-segura-para-jwt";
+
 const clientId = new mongoose.Types.ObjectId().toString();
-const barberId = new mongoose.Types.ObjectId().toString();
+const barberUserId = new mongoose.Types.ObjectId().toString();
+const barberProfileId = new mongoose.Types.ObjectId().toString();
 const bookingId = new mongoose.Types.ObjectId().toString();
 
 const createToken = (role = "USER", userId = clientId) =>
@@ -31,13 +36,12 @@ const mockUserRole = (role, userId) => {
   });
 };
 
-const mockBookingQuery = (result) => {
-  return {
-    populate: jest.fn().mockReturnThis(),
-    then: (resolve, reject) =>
-      Promise.resolve(result).then(resolve, reject),
-  };
-};
+const mockBookingQuery = (result) => ({
+  populate: jest.fn().mockReturnThis(),
+  then: (resolve, reject) =>
+    Promise.resolve(result).then(resolve, reject),
+});
+
 describe("GET /api/bookings/:id", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -64,7 +68,7 @@ describe("GET /api/bookings/:id", () => {
     const booking = {
       _id: bookingId,
       client: clientId,
-      barber: barberId,
+      barber: barberProfileId,
       status: "PENDING",
     };
 
@@ -83,6 +87,8 @@ describe("GET /api/bookings/:id", () => {
       _id: bookingId,
       client: clientId,
     });
+
+    expect(Barber.findOne).not.toHaveBeenCalled();
   });
 
   test("debe devolver 404 si la reserva no pertenece al cliente", async () => {
@@ -102,43 +108,80 @@ describe("GET /api/bookings/:id", () => {
     });
   });
 
-  test("debe permitir al barbero consultar una reserva asignada", async () => {
+  test("debe permitir al barbero consultar una reserva asignada a su perfil", async () => {
     const booking = {
       _id: bookingId,
       client: clientId,
-      barber: barberId,
+      barber: barberProfileId,
       status: "CONFIRMED",
     };
 
-    mockUserRole("BARBER", barberId);
+    mockUserRole("BARBER", barberUserId);
+
+    Barber.findOne.mockResolvedValue({
+      _id: barberProfileId,
+      user: barberUserId,
+    });
+
     Booking.findOne.mockReturnValue(mockBookingQuery(booking));
 
     const response = await request(app)
       .get(`/api/bookings/${bookingId}`)
-      .set("Authorization", `Bearer ${createToken("BARBER", barberId)}`);
+      .set(
+        "Authorization",
+        `Bearer ${createToken("BARBER", barberUserId)}`,
+      );
 
     expect(response.status).toBe(200);
     expect(response.body.booking._id).toBe(bookingId);
 
+    expect(Barber.findOne).toHaveBeenCalledWith({
+      user: barberUserId,
+    });
+
     expect(Booking.findOne).toHaveBeenCalledWith({
       _id: bookingId,
-      barber: barberId,
+      barber: barberProfileId,
     });
   });
 
   test("debe devolver 404 si la reserva no está asignada al barbero", async () => {
-    mockUserRole("BARBER", barberId);
+    mockUserRole("BARBER", barberUserId);
+
+    Barber.findOne.mockResolvedValue({
+      _id: barberProfileId,
+      user: barberUserId,
+    });
+
     Booking.findOne.mockReturnValue(mockBookingQuery(null));
 
     const response = await request(app)
       .get(`/api/bookings/${bookingId}`)
-      .set("Authorization", `Bearer ${createToken("BARBER", barberId)}`);
+      .set(
+        "Authorization",
+        `Bearer ${createToken("BARBER", barberUserId)}`,
+      );
 
     expect(response.status).toBe(404);
 
     expect(Booking.findOne).toHaveBeenCalledWith({
       _id: bookingId,
-      barber: barberId,
+      barber: barberProfileId,
     });
+  });
+
+  test("debe devolver 404 si el usuario BARBER no tiene perfil", async () => {
+    mockUserRole("BARBER", barberUserId);
+    Barber.findOne.mockResolvedValue(null);
+
+    const response = await request(app)
+      .get(`/api/bookings/${bookingId}`)
+      .set(
+        "Authorization",
+        `Bearer ${createToken("BARBER", barberUserId)}`,
+      );
+
+    expect(response.status).toBe(404);
+    expect(Booking.findOne).not.toHaveBeenCalled();
   });
 });

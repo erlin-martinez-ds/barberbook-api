@@ -158,16 +158,54 @@ const createBooking = async (req, res, next) => {
 
 const listMyBookings = async (req, res, next) => {
   try {
-    const bookings = await Booking.find({
-      client: req.user.id,
-    }).sort({
-      date: 1,
-      startTime: 1,
-    });
+    let filter;
+
+    if (req.user.role === "USER") {
+      filter = {
+        client: req.user.id,
+      };
+    } else if (req.user.role === "BARBER") {
+      const barber = await Barber.findOne({
+        user: req.user.id,
+      });
+
+      if (!barber) {
+        return res.status(404).json({
+          success: false,
+          message: "Perfil de barbero no encontrado",
+        });
+      }
+
+      filter = {
+        barber: barber._id,
+      };
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "No tienes permisos para consultar estas reservas",
+      });
+    }
+
+    const bookings = await Booking.find(filter)
+      .sort({
+        date: 1,
+        startTime: 1,
+      })
+      .populate("service", "name price duration")
+      .populate({
+        path: "barber",
+        populate: {
+          path: "user",
+          select: "name",
+        },
+      });
 
     return res.status(200).json({
       success: true,
-      message: "Reservas del cliente consultadas correctamente",
+      message:
+        req.user.role === "USER"
+          ? "Reservas del cliente consultadas correctamente"
+          : "Reservas del barbero consultadas correctamente",
       total: bookings.length,
       bookings,
     });
@@ -190,10 +228,33 @@ const getBookingById = async (req, res, next) => {
     }
 
     // Cada rol consulta únicamente las reservas que le corresponden.
-    const ownershipFilter =
-      req.user.role === "USER"
-        ? { client: req.user.id }
-        : { barber: req.user.id };
+    let ownershipFilter;
+
+if (req.user.role === "USER") {
+  ownershipFilter = {
+    client: req.user.id,
+  };
+} else if (req.user.role === "BARBER") {
+  const barber = await Barber.findOne({
+    user: req.user.id,
+  });
+
+  if (!barber) {
+    return res.status(404).json({
+      success: false,
+      message: "Perfil de barbero no encontrado",
+    });
+  }
+
+  ownershipFilter = {
+    barber: barber._id,
+  };
+} else {
+  return res.status(403).json({
+    success: false,
+    message: "No tienes permisos para consultar esta reserva",
+  });
+}
 
     const booking = await Booking.findOne({
       _id: id,
@@ -237,10 +298,21 @@ const confirmBooking = async (req, res, next) => {
       });
     }
 
+    const barber = await Barber.findOne({
+      user: req.user.id,
+    });
+
+    if (!barber) {
+      return res.status(404).json({
+        success: false,
+        message: "Perfil de barbero no encontrado",
+      });
+    }
+
     // Solo el barbero asignado puede confirmar la solicitud.
     const booking = await Booking.findOne({
       _id: id,
-      barber: req.user.id,
+      barber: barber._id,
     });
 
     if (!booking) {
@@ -278,7 +350,7 @@ const confirmBooking = async (req, res, next) => {
     const confirmedBooking = await Booking.findOneAndUpdate(
       {
         _id: id,
-        barber: req.user.id,
+        barber: barber._id,
         status: "PENDING",
       },
       {
@@ -333,9 +405,20 @@ const rejectBooking = async (req, res, next) => {
       });
     }
 
+    const barber = await Barber.findOne({
+      user: req.user.id,
+    });
+
+    if (!barber) {
+      return res.status(404).json({
+        success: false,
+        message: "Perfil de barbero no encontrado",
+      });
+    }
+
     const booking = await Booking.findOne({
       _id: id,
-      barber: req.user.id,
+      barber: barber._id,
     });
 
     if (!booking) {
@@ -355,7 +438,7 @@ const rejectBooking = async (req, res, next) => {
     const rejectedBooking = await Booking.findOneAndUpdate(
       {
         _id: id,
-        barber: req.user.id,
+        barber: barber._id,
         status: "PENDING",
       },
       {

@@ -14,7 +14,12 @@ const {
 const router = express.Router();
 
 router.post("/", authMiddleware, authorizeRoles("USER"), createBooking);
-router.get("/", authMiddleware, authorizeRoles("USER"), listMyBookings);
+router.get(
+  "/",
+  authMiddleware,
+  authorizeRoles("USER", "BARBER"),
+  listMyBookings,
+);
 
 router.get(
   "/:id",
